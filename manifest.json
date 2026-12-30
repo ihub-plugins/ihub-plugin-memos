@@ -1,0 +1,21 @@
+{
+  "id": "memos",
+  "version": "1.0.0",
+  "name": {
+    "en": "Memos",
+    "zh-CN": "Memos"
+  },
+  "description": {
+    "en": "Jot things down and review them by day",
+    "zh-CN": "随手记录与按日回顾"
+  },
+  "icon": "edit",
+  "command": ["./memos"],
+  "transport": "auto",
+  "panel": "panel",
+  "cache_ttl_seconds": 60,
+  "idle_timeout_seconds": 120,
+  "api_prefixes": [
+    "/api/memos"
+  ]
+}
