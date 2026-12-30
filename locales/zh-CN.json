@@ -22,5 +22,12 @@
   "err.request_failed": "请求 memos 失败: {reason}",
   "err.create_failed": "创建 memo 失败 (HTTP {status})",
   "err.hint.network_or_token": "请检查网络或 token 权限",
-  "status.unconfigured": "未配置认证"
+  "status.unconfigured": "未配置认证",
+  "cli.text.day_today": "今天",
+  "cli.text.day_yesterday": "昨天",
+  "cli.text.day_all": "全部",
+  "cli.text.empty": "{day}还没有记录。",
+  "cli.text.header": "{day} · 共 {count} 条",
+  "cli.text.created": "✓ 已记录：{preview}",
+  "cli.text.empty_all": "还没有任何记录。"
 }

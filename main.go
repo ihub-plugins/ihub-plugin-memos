@@ -105,6 +105,7 @@ func newMux() *http.ServeMux {
 			"count":         count,
 			"total_fetched": totalFetched,
 			"items":         shown,
+			"text":          memosListCLIText(shown, day, count, totalFetched, locale),
 		})
 	})
 
@@ -124,6 +125,7 @@ func newMux() *http.ServeMux {
 		kit.WriteJSON(w, http.StatusOK, map[string]any{
 			"ok":   true,
 			"memo": memo,
+			"text": memoCreatedCLIText(content, locale),
 		})
 	})
 

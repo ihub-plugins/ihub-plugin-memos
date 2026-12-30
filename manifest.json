@@ -19,5 +19,66 @@
   "idle_timeout_seconds": 120,
   "api_prefixes": [
     "/api/memos"
-  ]
+  ],
+  "cli": {
+    "command": "memos",
+    "help": {
+      "en": "Create and review Memos notes",
+      "zh-CN": "记录与回顾 Memos 笔记"
+    },
+    "subcommands": [
+      {
+        "name": "new",
+        "help": {
+          "en": "Create a memo (default when omitted)",
+          "zh-CN": "新建一条笔记（省略子命令时的默认动作）"
+        },
+        "implicit": true,
+        "method": "POST",
+        "path": "/api/memos",
+        "params": [
+          {
+            "name": "content",
+            "positional": true,
+            "nargs": "+",
+            "join": " ",
+            "help": {
+              "en": "Memo text",
+              "zh-CN": "笔记内容"
+            }
+          }
+        ]
+      },
+      {
+        "name": "list",
+        "help": {
+          "en": "List memos by day",
+          "zh-CN": "按日期列出笔记"
+        },
+        "method": "GET",
+        "path": "/api/memos",
+        "params": [
+          {
+            "name": "day",
+            "positional": true,
+            "nargs": "?",
+            "default": "today",
+            "help": {
+              "en": "Day filter: today, yesterday, all, or YYYY-MM-DD (default today)",
+              "zh-CN": "日期筛选：today、yesterday、all 或 YYYY-MM-DD（默认 today）"
+            }
+          },
+          {
+            "name": "limit",
+            "short": "n",
+            "type": "int",
+            "help": {
+              "en": "Max memos to return",
+              "zh-CN": "最多返回条数"
+            }
+          }
+        ]
+      }
+    ]
+  }
 }

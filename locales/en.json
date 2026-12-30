@@ -22,5 +22,12 @@
   "err.request_failed": "Request to memos failed: {reason}",
   "err.create_failed": "Creating the memo failed (HTTP {status})",
   "err.hint.network_or_token": "Check the network or the token's permissions",
-  "status.unconfigured": "Not configured"
+  "status.unconfigured": "Not configured",
+  "cli.text.day_today": "Today",
+  "cli.text.day_yesterday": "Yesterday",
+  "cli.text.day_all": "All memos",
+  "cli.text.empty": "No memos for {day}.",
+  "cli.text.header": "{day} · {count} memos",
+  "cli.text.created": "✓ Saved: {preview}",
+  "cli.text.empty_all": "No memos yet."
 }
