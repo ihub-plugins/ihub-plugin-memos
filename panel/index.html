@@ -56,6 +56,15 @@
   .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor;
     border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: -1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  /* Compact launcher surface (?surface=launcher): hosted inside ihub's NSPanel. */
+  html[data-surface="launcher"] body { padding: 10px 12px; }
+  html[data-surface="launcher"] .days button { padding: 3px 9px; font-size: 12px; }
+  html[data-surface="launcher"] textarea { min-height: 66px; margin-top: 8px; }
+  html[data-surface="launcher"] .actions { margin-top: 6px; }
+  html[data-surface="launcher"] ul.list { margin-top: 8px; max-height: 150px; overflow-y: auto; }
+  html[data-surface="launcher"] ul.list li { padding: 7px 6px; border-radius: 6px; cursor: pointer; }
+  html[data-surface="launcher"] ul.list li:hover { background: var(--chip); }
+  .quick-hint { margin-top: 4px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -64,6 +73,7 @@
     <span class="spacer"></span>
     <span class="count" id="count"></span>
   </div>
+  <div class="quick-hint muted" id="quickHint" hidden></div>
 
   <textarea id="content"></textarea>
   <div class="actions">
@@ -78,6 +88,7 @@ const STRINGS = {
   en: {
     today: 'Today', yesterday: 'Yesterday', all: 'All',
     placeholder: 'Write something… (⌘↵ to post)', post: 'Post', posting: 'Posting…',
+    quickHint: 'Click an entry to paste into the previous app · Esc back to search',
     empty: 'Nothing here yet.', count: '{n} memos', countOne: '1 memo',
     notConfigured: 'Memos is not configured',
     notConfiguredHint: 'Fill in instance and token on the ihub settings page, or run `ihub memos auth`.',
@@ -86,6 +97,7 @@ const STRINGS = {
   'zh-CN': {
     today: '今天', yesterday: '昨天', all: '全部',
     placeholder: '写点什么…（⌘↵ 发布）', post: '发布', posting: '发布中…',
+    quickHint: '点击条目粘贴到原应用 · Esc 返回搜索',
     empty: '这一天还没有记录。', count: '{n} 条', countOne: '1 条',
     notConfigured: '还没有配置 memos 认证',
     notConfiguredHint: '在 ihub 设置页填入 instance 与 token，或运行 `ihub memos auth`。',
@@ -93,6 +105,13 @@ const STRINGS = {
   },
 };
 let lang = 'en';
+const surfaceParams = new URLSearchParams(location.search);
+const isLauncher = surfaceParams.get('surface') === 'launcher';
+if (isLauncher) document.documentElement.dataset.surface = 'launcher';
+const parentOrigin = (() => {
+  try { return new URL(document.referrer).origin || '*'; } catch { return '*'; }
+})();
+const tellHost = (msg) => { if (window.parent !== window) window.parent.postMessage(msg, parentOrigin); };
 const t = (key, vars = {}) => {
   const table = STRINGS[lang] || STRINGS.en;
   return (table[key] || STRINGS.en[key] || key).replace(/\{(\w+)\}/g, (_, k) => (k in vars ? vars[k] : `{${k}}`));
@@ -106,6 +125,7 @@ let busy = false;
 function paint() {
   $('content').placeholder = t('placeholder');
   $('post').textContent = t('post');
+  if (isLauncher) { $('quickHint').hidden = false; $('quickHint').textContent = t('quickHint'); }
   document.querySelectorAll('#days button').forEach((b) => {
     b.textContent = t(b.dataset.day);
     b.setAttribute('aria-pressed', String(b.dataset.day === day));
@@ -149,13 +169,22 @@ function render(items, count) {
     $('out').innerHTML = `<p class="muted" style="margin-top:14px">${esc(t('empty'))}</p>`;
     return;
   }
-  const rows = items.map((m) => {
+  const rows = items.map((m, i) => {
     const tags = (m.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join('');
-    return `<li><div class="time">${esc(m.time || '')}</div>
+    return `<li data-idx="${i}"><div class="time">${esc(m.time || '')}</div>
       <div class="body">${esc(m.content || m.preview || '')}</div>
       ${tags ? `<div class="tags">${tags}</div>` : ''}</li>`;
   }).join('');
   $('out').innerHTML = `<ul class="list">${rows}</ul>`;
+  if (isLauncher) {
+    $('out').querySelectorAll('li[data-idx]').forEach((li) => {
+      li.addEventListener('click', () => {
+        const item = items[Number(li.dataset.idx)];
+        const text = item && (item.content || item.preview);
+        if (text) tellHost({ type: 'ihub:paste', text, auto_paste: true });
+      });
+    });
+  }
 }
 
 async function post() {
@@ -177,6 +206,10 @@ async function post() {
     }
     $('content').value = '';
     $('status').textContent = '';
+    if (isLauncher) {
+      tellHost({ type: 'ihub:close' });
+      return;
+    }
     day = 'today';
     paint();
     await loadList();
@@ -225,8 +258,32 @@ function applyTheme(theme) {
 window.addEventListener('message', (e) => {
   if (e.source !== window.parent) return;
   const m = e.data;
-  if (m && typeof m === 'object' && m.type === 'ihub:theme') applyTheme(m.theme);
+  if (!m || typeof m !== 'object') return;
+  if (m.type === 'ihub:theme') applyTheme(m.theme);
+  if (m.type === 'ihub:focus-input') { $('content').focus(); }
+  if (m.type === 'ihub:init') {
+    applyTheme(m.theme);
+    if (m.lang && m.lang !== lang) applyLang(m.lang);
+  }
+  if (m.type === 'ihub:query-change' && isLauncher && !busy) {
+    $('content').value = typeof m.query === 'string' ? m.query : '';
+  }
+  if (m.type === 'ihub:command-submit' && isLauncher && !busy) {
+    post();
+  }
+  if (m.type === 'ihub:paste-result' && m.code === 'copied_need_ax') {
+    $('status').textContent = lang === 'zh-CN' ? '已复制（需辅助功能权限才能自动粘贴）' : 'Copied (grant Accessibility permission to paste)';
+  }
 });
+if (isLauncher) {
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); tellHost({ type: 'ihub:back' }); }
+  }, true);
+  window.addEventListener('load', () => {
+    tellHost({ type: 'ihub:ready' });
+    setTimeout(() => $('content').focus(), 50);
+  });
+}
 
 (async () => {
   try {
