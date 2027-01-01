@@ -9,7 +9,8 @@
     "en": "Jot things down and review them by day",
     "zh-CN": "随手记录与按日回顾"
   },
-  "icon": "edit",
+  "icon": "memos",
+  "app_icon": "icon.svg",
   "command": [
     "./memos"
   ],
