@@ -77,7 +77,7 @@ func writeEnvFile(path string, values map[string]string, order []string) error {
 			lines = append(lines, k+"="+v)
 		}
 	}
-	return kit.WriteFileAtomic(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	return kit.WriteFileAtomic(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 }
 
 func getCredentials() (instance, token, path string) {
@@ -110,9 +110,36 @@ type toolError struct {
 
 func (e *toolError) Error() string { return e.message }
 
+func resolveTestCredentials(rawInstance, rawToken, locale string) (string, string, error) {
+	savedInstance, savedToken, _ := getCredentials()
+	instance := strings.TrimRight(strings.TrimSpace(rawInstance), "/")
+	if instance == "" {
+		instance = savedInstance
+	}
+	token := strings.TrimSpace(rawToken)
+	if token == "" {
+		token = savedToken
+	}
+	if instance == "" || token == "" {
+		return "", "", &toolError{message: tr(locale, "err.need_both", nil)}
+	}
+	if !strings.HasPrefix(instance, "http://") && !strings.HasPrefix(instance, "https://") {
+		return "", "", &toolError{message: tr(locale, "err.need_scheme", nil)}
+	}
+	return instance, token, nil
+}
+
 func saveAuth(rawInstance, rawToken, locale string) (map[string]any, error) {
+	path := envFilePath()
+	env, order := readEnvFile(path)
+
 	instance := strings.TrimRight(strings.TrimSpace(rawInstance), "/")
 	token := strings.TrimSpace(rawToken)
+	if token == "" {
+		if existing := strings.TrimSpace(env[tokenKey]); existing != "" {
+			token = existing
+		}
+	}
 	if instance == "" || token == "" {
 		return nil, &toolError{message: tr(locale, "err.need_both", nil)}
 	}
@@ -120,8 +147,6 @@ func saveAuth(rawInstance, rawToken, locale string) (map[string]any, error) {
 		return nil, &toolError{message: tr(locale, "err.need_scheme", nil)}
 	}
 
-	path := envFilePath()
-	env, order := readEnvFile(path)
 	if _, ok := env[instanceKey]; !ok {
 		order = append(order, instanceKey)
 	}

@@ -151,6 +151,87 @@ func TestSaveAndGetConfig(t *testing.T) {
 	if strings.Contains(rec.Body.String(), secretToken) {
 		t.Fatal("token leaked in summary response")
 	}
+
+	// Updating only instance while leaving token blank preserves the existing token.
+	rec, raw = doReqRaw(h, http.MethodPost, "/api/memos/config", `{"instance":"https://memos.example.com/","token":""}`)
+	if rec.Code != http.StatusOK || raw["ok"] != true {
+		t.Fatalf("instance-only update failed: %d %v", rec.Code, raw)
+	}
+	if strings.Contains(rec.Body.String(), secretToken) {
+		t.Fatal("token leaked in instance-only update response")
+	}
+	saved, err = os.ReadFile(filepath.Join(dir, ".env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(saved), instanceKey+"=https://memos.example.com\n") || !strings.Contains(string(saved), tokenKey+"="+secretToken+"\n") {
+		t.Fatalf("existing token should be preserved: %q", string(saved))
+	}
+	if info, statErr := os.Stat(filepath.Join(dir, ".env")); statErr != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf(".env should have 0600 perms, got err=%v mode=%v", statErr, info.Mode().Perm())
+	}
+}
+
+func TestConfigTestEndpoint(t *testing.T) {
+	dir := setupTempConfig(t)
+	h := newMux()
+
+	// Unconfigured & empty body -> 400.
+	rec, body := doReqRaw(h, http.MethodPost, "/api/memos/config/test", `{}`)
+	if rec.Code != http.StatusBadRequest || body["error"] != catEN["err.need_both"] {
+		t.Fatalf("expected need_both, got %d %v", rec.Code, body)
+	}
+
+	// Non-string field -> 422.
+	rec, _ = doReqRaw(h, http.MethodPost, "/api/memos/config/test", `{"instance":123}`)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 for non-string instance, got %d", rec.Code)
+	}
+
+	var gotAuth string
+	var statusCode = http.StatusOK
+	var respPayload = `{"memos":[]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		w.WriteHeader(statusCode)
+		_, _ = io.WriteString(w, respPayload)
+	}))
+	defer srv.Close()
+
+	// Test with explicit unsaved credentials.
+	rec, body = doReqRaw(h, http.MethodPost, "/api/memos/config/test", fmt.Sprintf(`{"instance":%q,"token":"fresh-tok"}`, srv.URL+"/"))
+	if rec.Code != http.StatusOK || body["ok"] != true || body["instance"] != srv.URL {
+		t.Fatalf("explicit test failed: %d %v", rec.Code, body)
+	}
+	if gotAuth != "Bearer fresh-tok" {
+		t.Fatalf("unexpected auth header: %q", gotAuth)
+	}
+	if strings.Contains(rec.Body.String(), "fresh-tok") {
+		t.Fatal("token leaked in test response")
+	}
+
+	// Fallback to saved credentials when omitted.
+	writeTestEnv(t, dir, srv.URL, "saved-tok")
+	rec, body = doReqRaw(h, http.MethodPost, "/api/memos/config/test", `{"instance":"","token":""}`)
+	if rec.Code != http.StatusOK || body["ok"] != true || gotAuth != "Bearer saved-tok" {
+		t.Fatalf("saved-fallback test failed: %d %v auth=%q", rec.Code, body, gotAuth)
+	}
+
+	// Upstream 401 -> 400 with localized message.
+	statusCode = http.StatusUnauthorized
+	respPayload = "invalid token"
+	rec, body = doReq(h, http.MethodPost, "/api/memos/config/test", `{}`, map[string]string{"X-IHub-Locale": "zh-CN"})
+	if rec.Code != http.StatusBadRequest || body["ok"] != false || !strings.Contains(body["error"].(string), "401") || body["hint"] != "invalid token" {
+		t.Fatalf("401 test response mismatch: %d %v", rec.Code, body)
+	}
+
+	// Invalid JSON upstream -> 400.
+	statusCode = http.StatusOK
+	respPayload = "<html>oops</html>"
+	rec, body = doReqRaw(h, http.MethodPost, "/api/memos/config/test", `{}`)
+	if rec.Code != http.StatusBadRequest || body["error"] != catEN["err.invalid_json"] {
+		t.Fatalf("invalid json test response mismatch: %d %v", rec.Code, body)
+	}
 }
 
 func doReqRaw(h http.Handler, method, target, body string) (*httptest.ResponseRecorder, map[string]any) {

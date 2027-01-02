@@ -5,114 +5,1175 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Memos</title>
 <!--
-  Memos panel — one self-contained file, no build step.
-
-  The host serves this at /api/plugins/memos/panel inside an iframe (presentation.panel in
-  plugin.json), so nothing here may import the host's React tree. The contract is the HTTP API the
-  plugin already exposes: GET /api/memos?day=…, POST /api/memos, GET /api/memos/config.
+  Memos panel — self-contained single-file panel for ihub (no build step).
+  Supports three host surfaces:
+    1. Workbench iframe (`http://127.0.0.1:8790/?tool=memos`)
+    2. Standalone direct page (`http://memos.ihub.localhost:8790/`)
+    3. Compact launcher command-bar stage (`?surface=launcher`)
+  Uses host `--ink-*` tokens when injected, with crisp dark/light fallbacks.
 -->
 <style>
   :root {
-    color-scheme: light;
-    --fg: #1c1c1e; --muted: #6b7280; --line: #d1d5db; --card: #ffffff;
-    --accent: #2563eb; --chip: #f3f4f6; --danger: #b91c1c;
-  }
-  :root[data-theme="dark"] {
     color-scheme: dark;
-    --fg: #e5e7eb; --muted: #9ca3af; --line: #374151; --card: #1f2937; --accent: #60a5fa; --chip: #111827; --danger: #f87171;
+    --bg: var(--ink-1, #1a1b1e);
+    --surface: var(--ink-2, #1f2126);
+    --surface-2: var(--ink-3, #25282e);
+    --hover: var(--ink-4, #2d3139);
+    --line: var(--ink-line, #2d3139);
+    --line-strong: var(--ink-line-strong, #3d424d);
+    --fg: var(--ink-text, #f6f3ec);
+    --fg-2: var(--ink-text-2, #b8b5ad);
+    --muted: var(--ink-text-3, #a19f98);
+    --accent: var(--ink-accent, #9bb6cc);
+    --accent-strong: var(--ink-accent-strong, #264e73);
+    --accent-solid: var(--ink-accent-solid, #1c3b57);
+    --accent-quiet: var(--ink-accent-quiet, #182430);
+    --accent-on: var(--ink-accent-on, #ffffff);
+    --ok: var(--ink-ok, #3ecf8e);
+    --ok-text: var(--ink-ok-text, #5fd8a4);
+    --ok-quiet: var(--ink-ok-quiet, #16261f);
+    --warn: var(--ink-warn, #e8b339);
+    --warn-text: var(--ink-warn-text, #eec25c);
+    --warn-quiet: var(--ink-warn-quiet, #2a2315);
+    --danger: var(--ink-danger, #f0616d);
+    --danger-text: var(--ink-danger-text, #f58a93);
+    --danger-quiet: var(--ink-danger-quiet, #2c1a1c);
+    --radius: 8px;
+    --radius-lg: 10px;
   }
-  /* Standalone visit: no host theme message, follow the OS preference. */
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme]) { color-scheme: dark; --fg: #e5e7eb; --muted: #9ca3af; --line: #374151; --card: #1f2937; --accent: #60a5fa; --chip: #111827; --danger: #f87171; }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: var(--ink-1, #f6f4ef);
+    --surface: var(--ink-2, #ffffff);
+    --surface-2: var(--ink-3, #f1efe9);
+    --hover: var(--ink-4, #e7e4dc);
+    --line: var(--ink-line, #e2dfd7);
+    --line-strong: var(--ink-line-strong, #ccc8be);
+    --fg: var(--ink-text, #1a1b1e);
+    --fg-2: var(--ink-text-2, #4d515a);
+    --muted: var(--ink-text-3, #6b707a);
+    --accent: var(--ink-accent, #264e73);
+    --accent-strong: var(--ink-accent-strong, #264e73);
+    --accent-solid: var(--ink-accent-solid, #1c3b57);
+    --accent-quiet: var(--ink-accent-quiet, #e7eff6);
+    --accent-on: var(--ink-accent-on, #ffffff);
+    --ok: var(--ink-ok, #16a34a);
+    --ok-text: var(--ink-ok-text, #15803d);
+    --ok-quiet: var(--ink-ok-quiet, #eaf7ef);
+    --warn: var(--ink-warn, #d97706);
+    --warn-text: var(--ink-warn-text, #b45309);
+    --warn-quiet: var(--ink-warn-quiet, #fef6e7);
+    --danger: var(--ink-danger, #dc2626);
+    --danger-text: var(--ink-danger-text, #b91c1c);
+    --danger-quiet: var(--ink-danger-quiet, #fdecec);
   }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; background: transparent; color: var(--fg);
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif; }
-  body { padding: 4px; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .days { display: flex; gap: 6px; }
-  .days button { background: transparent; border: 1px solid var(--line); color: var(--muted);
-    padding: 5px 10px; border-radius: 999px; font-size: 13px; cursor: pointer; }
-  .days button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme]) {
+      color-scheme: light;
+      --bg: var(--ink-1, #f6f4ef);
+      --surface: var(--ink-2, #ffffff);
+      --surface-2: var(--ink-3, #f1efe9);
+      --hover: var(--ink-4, #e7e4dc);
+      --line: var(--ink-line, #e2dfd7);
+      --line-strong: var(--ink-line-strong, #ccc8be);
+      --fg: var(--ink-text, #1a1b1e);
+      --fg-2: var(--ink-text-2, #4d515a);
+      --muted: var(--ink-text-3, #6b707a);
+      --accent: var(--ink-accent, #264e73);
+      --accent-strong: var(--ink-accent-strong, #264e73);
+      --accent-solid: var(--ink-accent-solid, #1c3b57);
+      --accent-quiet: var(--ink-accent-quiet, #e7eff6);
+      --accent-on: var(--ink-accent-on, #ffffff);
+      --ok: var(--ink-ok, #16a34a);
+      --ok-text: var(--ink-ok-text, #15803d);
+      --ok-quiet: var(--ink-ok-quiet, #eaf7ef);
+      --warn: var(--ink-warn, #d97706);
+      --warn-text: var(--ink-warn-text, #b45309);
+      --warn-quiet: var(--ink-warn-quiet, #fef6e7);
+      --danger: var(--ink-danger, #dc2626);
+      --danger-text: var(--ink-danger-text, #b91c1c);
+      --danger-quiet: var(--ink-danger-quiet, #fdecec);
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(127, 131, 144, 0.35) transparent;
+  }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background-color: rgba(127, 131, 144, 0.32);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover { background-color: rgba(127, 131, 144, 0.5); }
+
+  [hidden] { display: none !important; }
+
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    padding: 20px 20px 40px;
+  }
+
+  .shell {
+    max-width: 860px;
+    margin: 0 auto;
+  }
+
+  /* ── Header ── */
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+  }
+
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border-radius: 8px;
+    display: block;
+  }
+
+  .brand-meta {
+    min-width: 0;
+  }
+
+  .brand-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .brand-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
+
+  .brand-sub {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--fg-2);
+    font-size: 11.5px;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: border-color 120ms ease, background 120ms ease;
+    max-width: 240px;
+  }
+  .status-pill:hover { border-color: var(--line-strong); background: var(--surface-2); }
+  .status-pill .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--muted);
+  }
+  .status-pill.is-ok {
+    border-color: color-mix(in srgb, var(--ok) 35%, var(--line));
+    background: var(--ok-quiet);
+    color: var(--ok-text);
+  }
+  .status-pill.is-ok .dot { background: var(--ok); }
+  .status-pill.is-warn {
+    border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
+    background: var(--warn-quiet);
+    color: var(--warn-text);
+  }
+  .status-pill.is-warn .dot { background: var(--warn); }
+  .status-pill-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  /* ── Buttons ── */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease, opacity 120ms ease;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--hover);
+    border-color: var(--line-strong);
+  }
+  .btn:disabled {
+    opacity: 0.52;
+    cursor: default;
+  }
+  .btn-icon {
+    width: 32px;
+    padding: 0;
+  }
+  .btn-ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--fg-2);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--hover);
+    border-color: var(--line);
+    color: var(--fg);
+  }
+  .btn-primary {
+    background: var(--accent-strong);
+    border-color: transparent;
+    color: var(--accent-on);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-solid);
+    border-color: transparent;
+  }
+  .btn-active {
+    background: var(--accent-quiet);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    color: var(--accent);
+  }
+  .btn-sm {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .ico {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+  }
+
+  /* ── Composer Card ── */
+  .composer {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 12px 14px 10px;
+    transition: border-color 120ms ease;
+  }
+  .composer:focus-within {
+    border-color: var(--accent);
+  }
+  .composer textarea {
+    display: block;
+    width: 100%;
+    min-height: 84px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.6;
+    resize: vertical;
+  }
+  .composer textarea::placeholder { color: var(--muted); }
+  .composer textarea:focus { outline: none; }
+
+  .composer-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .composer-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--fg-2);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+  }
+  .composer-status {
+    font-size: 12px;
+    color: var(--ok-text);
+  }
+  .composer-status.is-err { color: var(--danger-text); }
+
+  /* ── Filter Toolbar ── */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+  }
+
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    gap: 2px;
+  }
+  .seg button {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--fg-2);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .seg button:hover { color: var(--fg); background: var(--surface-2); }
+  .seg button[aria-pressed="true"] {
+    background: var(--accent-quiet);
+    color: var(--accent);
+  }
+
+  .date-input {
+    height: 32px;
+    padding: 0 9px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--fg-2);
+    font: inherit;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .date-input:focus { outline: none; border-color: var(--accent); color: var(--fg); }
+
+  .search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 180px;
+    min-width: 150px;
+    max-width: 280px;
+  }
+  .search-wrap .search-ico {
+    position: absolute;
+    left: 9px;
+    width: 14px;
+    height: 14px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .search-input {
+    width: 100%;
+    height: 32px;
+    padding: 0 28px 0 30px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+  }
+  .search-input::placeholder { color: var(--muted); }
+  .search-input:focus { outline: none; border-color: var(--accent); }
+  .search-clear {
+    position: absolute;
+    right: 4px;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+  }
+  .search-clear:hover { background: var(--hover); color: var(--fg); }
+
   .spacer { flex: 1 1 auto; }
-  .count { color: var(--muted); font-size: 13px; }
-  textarea { width: 100%; min-height: 64px; margin-top: 10px; padding: 9px 10px; border-radius: 8px;
-    border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; resize: vertical; }
-  textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-  button.primary { background: var(--accent); color: #fff; border: 1px solid transparent;
-    padding: 7px 14px; border-radius: 8px; font-size: 14px; cursor: pointer; }
-  button.primary[disabled] { opacity: .55; cursor: default; }
-  ul.list { list-style: none; margin: 14px 0 0; padding: 0; }
-  ul.list li { padding: 10px 0; border-top: 1px solid var(--line); }
-  .time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .body { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .tags { margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; }
-  .tag { background: var(--chip); border-radius: 999px; padding: 1px 8px; font-size: 12px; color: var(--muted); }
-  .state { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
-  .state strong { display: block; margin-bottom: 4px; }
-  .state.error { border-color: var(--danger); }
-  .muted { color: var(--muted); font-size: 13px; }
-  .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor;
-    border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: -1px; }
+  .count {
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .active-filter-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+    background: var(--accent-quiet);
+    color: var(--accent);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  /* ── Memo List Cards ── */
+  ul.list {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  ul.list li.memo-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 12px 14px;
+    transition: border-color 120ms ease, background 120ms ease;
+  }
+  ul.list li.memo-card:hover {
+    border-color: var(--line-strong);
+  }
+
+  .memo-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .memo-head-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .time {
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .vis-badge {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+  .copy-btn:hover {
+    background: var(--surface-2);
+    border-color: var(--line);
+    color: var(--fg);
+  }
+  .copy-btn.is-copied {
+    color: var(--ok-text);
+    background: var(--ok-quiet);
+    border-color: color-mix(in srgb, var(--ok) 35%, var(--line));
+  }
+
+  .body {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    line-height: 1.65;
+    color: var(--fg);
+  }
+  .body a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .tags {
+    margin-top: 8px;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tag {
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 1px 9px;
+    font-size: 11.5px;
+    color: var(--fg-2);
+    cursor: pointer;
+    font-family: inherit;
+    transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+  }
+  .tag:hover, .tag.is-active {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+    background: var(--accent-quiet);
+    color: var(--accent);
+  }
+
+  /* ── State / Feedback Boxes ── */
+  .state {
+    margin-top: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+  }
+  .state strong {
+    display: block;
+    font-size: 13.5px;
+    margin-bottom: 4px;
+  }
+  .state.error {
+    border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+    background: var(--danger-quiet);
+  }
+  .state.error strong { color: var(--danger-text); }
+  .state.ok {
+    border-color: color-mix(in srgb, var(--ok) 45%, var(--line));
+    background: var(--ok-quiet);
+  }
+  .state.ok strong { color: var(--ok-text); }
+  .state-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+  .empty-box {
+    margin-top: 14px;
+    padding: 28px 16px;
+    text-align: center;
+    border: 1px dashed var(--line);
+    border-radius: var(--radius-lg);
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  /* ── Settings Page View ── */
+  .settings-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+  }
+  .settings-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .settings-head h2 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 650;
+  }
+  .settings-head p {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+    padding: 12px;
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+  }
+  .kv {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .kv-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .kv-val {
+    font-size: 12.5px;
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+  }
+
+  .form-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .field-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--fg);
+  }
+  .field-badge {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--ok-quiet);
+    color: var(--ok-text);
+    border: 1px solid color-mix(in srgb, var(--ok) 35%, var(--line));
+  }
+  .input-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .text-input {
+    width: 100%;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: 13.5px;
+    transition: border-color 120ms ease;
+  }
+  .text-input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .text-input.has-toggle {
+    padding-right: 40px;
+  }
+  .pw-toggle {
+    position: absolute;
+    right: 4px;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .pw-toggle:hover { background: var(--hover); color: var(--fg); }
+  .field-hint {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+
+  .settings-feedback {
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    font-size: 12.5px;
+  }
+  .settings-feedback.ok {
+    border-color: color-mix(in srgb, var(--ok) 45%, var(--line));
+    background: var(--ok-quiet);
+    color: var(--ok-text);
+  }
+  .settings-feedback.error {
+    border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+    background: var(--danger-quiet);
+    color: var(--danger-text);
+  }
+  .settings-feedback-hint {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--fg-2);
+  }
+
+  .settings-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .spinner {
+    display: inline-block;
+    width: 13px;
+    height: 13px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: -2px;
+  }
   @keyframes spin { to { transform: rotate(360deg); } }
-  /* Compact launcher surface (?surface=launcher): hosted inside ihub's NSPanel. */
-  html[data-surface="launcher"] body { padding: 10px 12px; }
-  html[data-surface="launcher"] .days button { padding: 3px 9px; font-size: 12px; }
-  html[data-surface="launcher"] textarea { min-height: 66px; margin-top: 8px; }
-  html[data-surface="launcher"] .actions { margin-top: 6px; }
-  html[data-surface="launcher"] ul.list { margin-top: 8px; max-height: 150px; overflow-y: auto; }
-  html[data-surface="launcher"] ul.list li { padding: 7px 6px; border-radius: 6px; cursor: pointer; }
-  html[data-surface="launcher"] ul.list li:hover { background: var(--chip); }
-  .quick-hint { margin-top: 4px; font-size: 12px; }
+
+  /* ── Compact Launcher Surface (?surface=launcher) ── */
+  .launcher-bar {
+    display: none;
+  }
+  .quick-hint {
+    display: none;
+  }
+  html[data-surface="launcher"] body {
+    padding: 10px 12px;
+    background: transparent;
+  }
+  html[data-surface="launcher"] .shell {
+    max-width: none;
+  }
+  html[data-surface="launcher"] .app-header,
+  html[data-surface="launcher"] .toolbar,
+  html[data-surface="launcher"] .active-filter-row,
+  html[data-surface="launcher"] .composer-meta .kbd-wrap {
+    display: none;
+  }
+  html[data-surface="launcher"] .launcher-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  html[data-surface="launcher"] .quick-hint {
+    display: block;
+    margin: 0 0 8px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  html[data-surface="launcher"] .composer {
+    padding: 8px 10px;
+  }
+  html[data-surface="launcher"] .composer textarea {
+    min-height: 58px;
+    font-size: 13.5px;
+  }
+  html[data-surface="launcher"] .composer-foot {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+  html[data-surface="launcher"] ul.list {
+    margin-top: 8px;
+    max-height: 165px;
+    overflow-y: auto;
+    gap: 6px;
+  }
+  html[data-surface="launcher"] ul.list li.memo-card {
+    padding: 8px 10px;
+    cursor: pointer;
+  }
+  html[data-surface="launcher"] ul.list li.memo-card:hover {
+    background: var(--hover);
+  }
+  html[data-surface="launcher"] .copy-btn { display: none; }
+  html[data-surface="launcher"] .settings-card { padding: 12px 14px; }
+  html[data-surface="launcher"] .summary-grid { display: none; }
+
+  @media (max-width: 600px) {
+    body { padding: 14px 12px 32px; }
+    .search-wrap { max-width: none; }
+    .settings-card { padding: 14px; }
+  }
 </style>
-<script>/* Panel-only width cap; skip launcher quick-panel surface. */(function(){if(new URLSearchParams(location.search).get("surface")==="launcher")return;var s=document.createElement("style");s.id="ihb-page-width";s.textContent="body > .row, body > .quick-hint, body > #content, body > .actions, body > #out { max-width: 860px; margin-left: auto; margin-right: auto; box-sizing: border-box; } body > #content { display: block; }";document.head.appendChild(s);})();</script>
 </head>
 <body>
-  <div class="row">
-    <div class="days" id="days"></div>
-    <span class="spacer"></span>
-    <span class="count" id="count"></span>
-  </div>
-  <div class="quick-hint muted" id="quickHint" hidden></div>
+  <div class="shell">
+    <!-- Full-page plugin header -->
+    <header class="app-header">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="2" y="2" width="60" height="60" rx="14" fill="#2C3E5C" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1"/>
+          <path d="M21 16h22a6 6 0 0 1 6 6v15a6 6 0 0 1-6 6H28l-8.5 6.2A1.4 1.4 0 0 1 17.3 48V43H21a6 6 0 0 1-6-6V22a6 6 0 0 1 6-6z" fill="#F6F3EC"/>
+          <rect x="22" y="24" width="20" height="3.8" rx="1.9" fill="#2C3E5C"/>
+          <rect x="22" y="31.5" width="13" height="3.8" rx="1.9" fill="#9BB6CC"/>
+        </svg>
+        <div class="brand-meta">
+          <div class="brand-title-row">
+            <h1 class="brand-title" id="brandTitle">Memos</h1>
+            <button type="button" class="status-pill" id="connPill">
+              <span class="dot"></span>
+              <span class="status-pill-text" id="connPillText">—</span>
+            </button>
+          </div>
+          <p class="brand-sub" id="brandSub"></p>
+        </div>
+      </div>
 
-  <textarea id="content"></textarea>
-  <div class="actions">
-    <button class="primary" id="post"></button>
-    <span class="muted" id="status"></span>
-  </div>
+      <div class="header-actions">
+        <a class="btn btn-icon" id="openInstanceLink" target="_blank" rel="noopener noreferrer" hidden>
+          <svg class="ico" viewBox="0 0 24 24"><path d="M14 5h5v5"/><path d="M10 14 19 5"/><path d="M19 14v5H5V5h5"/></svg>
+        </a>
+        <button type="button" class="btn btn-icon" id="refreshBtn">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+        <button type="button" class="btn" id="settingsBtn">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span id="settingsBtnLabel"></span>
+        </button>
+      </div>
+    </header>
 
-  <div id="out"></div>
+    <!-- Compact launcher-only top bar -->
+    <div class="launcher-bar">
+      <div class="seg" id="launcherDays"></div>
+      <span class="spacer"></span>
+      <span class="count" id="launcherCount"></span>
+      <button type="button" class="btn btn-icon btn-sm" id="launcherSettingsBtn" aria-label="Settings">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+    <p class="quick-hint" id="quickHint"></p>
+
+    <!-- Main Notes View -->
+    <main id="notesView">
+      <section class="composer">
+        <textarea id="content"></textarea>
+        <div class="composer-foot">
+          <div class="composer-meta">
+            <span class="kbd-wrap"><span class="kbd" id="shortcutKbd">⌘↵</span> <span id="shortcutHint"></span></span>
+            <span id="charCount"></span>
+            <span class="composer-status" id="status"></span>
+          </div>
+          <button type="button" class="btn btn-primary" id="post"></button>
+        </div>
+      </section>
+
+      <div class="toolbar">
+        <div class="seg" id="days"></div>
+        <input type="date" class="date-input" id="datePicker" />
+        <div class="search-wrap">
+          <svg class="ico search-ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4.2-4.2"/></svg>
+          <input type="text" class="search-input" id="searchInput" autocomplete="off" spellcheck="false" />
+          <button type="button" class="search-clear" id="searchClear" hidden aria-label="Clear">×</button>
+        </div>
+        <span class="spacer"></span>
+        <span class="count" id="count"></span>
+      </div>
+
+      <div class="active-filter-row" id="tagFilterRow" hidden>
+        <span id="tagFilterLabel"></span>
+        <button type="button" class="filter-chip" id="tagFilterChip"></button>
+      </div>
+
+      <div id="out"></div>
+    </main>
+
+    <!-- Dedicated Settings View -->
+    <section id="settingsView" class="settings-card" hidden>
+      <div class="settings-head">
+        <div>
+          <h2 id="settingsTitle"></h2>
+          <p id="settingsDesc"></p>
+        </div>
+        <button type="button" class="btn btn-sm" id="backToNotesBtn" hidden></button>
+      </div>
+
+      <div class="summary-grid" id="summaryGrid">
+        <div class="kv">
+          <span class="kv-label" id="sumStatusLabel"></span>
+          <span class="kv-val" id="sumStatusVal">—</span>
+        </div>
+        <div class="kv">
+          <span class="kv-label" id="sumTokenLabel"></span>
+          <span class="kv-val" id="sumTokenVal">—</span>
+        </div>
+        <div class="kv">
+          <span class="kv-label" id="sumPathLabel"></span>
+          <span class="kv-val mono" id="sumPathVal">—</span>
+        </div>
+      </div>
+
+      <form class="form-stack" id="settingsForm" novalidate>
+        <label class="field">
+          <span class="field-label">
+            <span id="cfgInstanceLabel"></span>
+          </span>
+          <input type="url" class="text-input" id="cfgInstance" autocomplete="off" spellcheck="false" />
+          <span class="field-hint" id="cfgInstanceHint"></span>
+        </label>
+
+        <label class="field">
+          <span class="field-label">
+            <span id="cfgTokenLabel"></span>
+            <span class="field-badge" id="cfgTokenBadge" hidden></span>
+          </span>
+          <div class="input-row">
+            <input type="password" class="text-input has-toggle" id="cfgToken" autocomplete="off" spellcheck="false" />
+            <button type="button" class="pw-toggle" id="toggleTokenVis" aria-label="Toggle token visibility">
+              <svg class="ico" id="eyeIcon" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <span class="field-hint" id="cfgTokenHint"></span>
+        </label>
+
+        <div class="settings-feedback" id="settingsFeedback" hidden></div>
+
+        <div class="settings-actions">
+          <button type="submit" class="btn btn-primary" id="saveCfgBtn"></button>
+          <button type="button" class="btn" id="testCfgBtn"></button>
+          <button type="button" class="btn btn-ghost" id="cancelCfgBtn" hidden></button>
+        </div>
+      </form>
+    </section>
+  </div>
 
 <script>
 const STRINGS = {
   en: {
-    today: 'Today', yesterday: 'Yesterday', all: 'All',
-    placeholder: 'Write something… (⌘↵ to post)', post: 'Post', posting: 'Posting…',
+    brandTitle: 'Memos',
+    brandSub: 'Jot things down and review them by day',
+    connected: 'Connected',
+    notConfiguredBadge: 'Not configured',
+    openInstance: 'Open Memos in browser',
+    refresh: 'Refresh',
+    settings: 'Settings',
+    backToNotes: '← Back to Memos',
+    today: 'Today',
+    yesterday: 'Yesterday',
+    all: 'All',
+    dateTitle: 'Jump to a specific date',
+    searchPlaceholder: 'Filter notes or #tags…',
+    placeholder: 'Write a note, link, or #tag…',
+    shortcutHint: 'to post',
+    post: 'Post',
+    posting: 'Posting…',
+    posted: 'Posted',
+    chars: '{n} chars',
     quickHint: 'Click an entry to paste into the previous app · Esc back to search',
-    empty: 'Nothing here yet.', count: '{n} memos', countOne: '1 memo',
-    notConfigured: 'Memos is not configured',
-    notConfiguredHint: 'Fill in instance and token on the ihub settings page, or run `ihub memos auth`.',
-    failed: 'Memos request failed', reload: 'Reload',
+    empty: 'No memos for this view yet.',
+    emptyFiltered: 'No memos match the current filter.',
+    count: '{n} memos',
+    countOne: '1 memo',
+    countFiltered: '{shown} / {total} memos',
+    copy: 'Copy',
+    copied: 'Copied',
+    tagFilterLabel: 'Filtered by tag:',
+    notConfigured: 'Memos is not configured yet',
+    notConfiguredHint: 'Enter your Memos instance URL and Access Token to start reading and posting notes.',
+    openSettingsCta: 'Configure Memos',
+    failed: 'Memos request failed',
+    reload: 'Reload',
+    checkSettings: 'Connection Settings',
+    settingsTitle: 'Connection Settings',
+    settingsDesc: 'Credentials are saved to your local ihub .env file and never leave this machine.',
+    sumStatusLabel: 'Status',
+    sumTokenLabel: 'Access Token',
+    sumPathLabel: 'Config File',
+    statusConfigured: 'Configured',
+    statusUnconfigured: 'Not configured',
+    tokenSaved: 'Saved',
+    tokenUnset: 'Not set',
+    cfgInstanceLabel: 'Memos Instance URL',
+    cfgInstancePlaceholder: 'https://memos.example.com',
+    cfgInstanceHint: 'Full base URL including http:// or https:// (trailing slash is trimmed automatically).',
+    cfgTokenLabel: 'Access Token',
+    cfgTokenPlaceholderNew: 'Paste your Memos access token',
+    cfgTokenPlaceholderKeep: 'Saved — leave blank to keep current token',
+    cfgTokenHint: 'Generate in Memos web UI → Settings → My Account → Access Tokens.',
+    showToken: 'Show token',
+    hideToken: 'Hide token',
+    saveCfg: 'Save Settings',
+    savingCfg: 'Saving…',
+    savedCfg: 'Settings saved.',
+    testCfg: 'Test Connection',
+    testingCfg: 'Testing…',
+    testOk: 'Connected to {instance} ({ms} ms).',
+    cancel: 'Cancel',
+    copiedNeedAx: 'Copied (grant Accessibility permission to auto-paste)',
   },
   'zh-CN': {
-    today: '今天', yesterday: '昨天', all: '全部',
-    placeholder: '写点什么…（⌘↵ 发布）', post: '发布', posting: '发布中…',
+    brandTitle: 'Memos',
+    brandSub: '随手记录与按日回顾',
+    connected: '已连接',
+    notConfiguredBadge: '未配置',
+    openInstance: '在浏览器打开 Memos',
+    refresh: '刷新列表',
+    settings: '设置',
+    backToNotes: '← 返回笔记',
+    today: '今天',
+    yesterday: '昨天',
+    all: '全部',
+    dateTitle: '按指定日期查看',
+    searchPlaceholder: '筛选笔记或 #标签…',
+    placeholder: '写点什么，支持链接或 #标签…',
+    shortcutHint: '发布',
+    post: '发布',
+    posting: '发布中…',
+    posted: '已发布',
+    chars: '{n} 字',
     quickHint: '点击条目粘贴到原应用 · Esc 返回搜索',
-    empty: '这一天还没有记录。', count: '{n} 条', countOne: '1 条',
-    notConfigured: '还没有配置 memos 认证',
-    notConfiguredHint: '在 ihub 设置页填入 instance 与 token，或运行 `ihub memos auth`。',
-    failed: 'memos 请求失败', reload: '重试',
+    empty: '这一天还没有记录。',
+    emptyFiltered: '没有符合当前筛选条件的记录。',
+    count: '共 {n} 条',
+    countOne: '1 条',
+    countFiltered: '显示 {shown} / {total} 条',
+    copy: '复制',
+    copied: '已复制',
+    tagFilterLabel: '当前标签筛选：',
+    notConfigured: '还没有配置 Memos 连接',
+    notConfiguredHint: '填入你的 Memos 实例地址与访问令牌（Access Token），即可开始浏览和随手记录。',
+    openSettingsCta: '去配置 Token',
+    failed: 'Memos 请求失败',
+    reload: '重试',
+    checkSettings: '检查连接设置',
+    settingsTitle: '连接与 Token 设置',
+    settingsDesc: '配置保存在本机 ihub 的 .env 文件中（0600 权限），访问令牌不会在接口响应中回显。',
+    sumStatusLabel: '连接状态',
+    sumTokenLabel: 'Access Token',
+    sumPathLabel: '配置文件',
+    statusConfigured: '已配置',
+    statusUnconfigured: '未配置',
+    tokenSaved: '已保存',
+    tokenUnset: '未设置',
+    cfgInstanceLabel: 'Memos 实例地址',
+    cfgInstancePlaceholder: 'https://memos.example.com',
+    cfgInstanceHint: '填写完整地址（以 http:// 或 https:// 开头，末尾斜杠会自动去除）。',
+    cfgTokenLabel: '访问令牌（Access Token）',
+    cfgTokenPlaceholderNew: '粘贴 Memos Access Token',
+    cfgTokenPlaceholderKeep: '已保存 — 留空则保持当前 Token 不变',
+    cfgTokenHint: '在 Memos 网页端 → 设置 → 我的账号 → Access Tokens 中生成。',
+    showToken: '显示令牌',
+    hideToken: '隐藏令牌',
+    saveCfg: '保存设置',
+    savingCfg: '保存中…',
+    savedCfg: '设置已保存。',
+    testCfg: '测试连接',
+    testingCfg: '测试中…',
+    testOk: '连接成功：{instance}（{ms} ms）',
+    cancel: '取消',
+    copiedNeedAx: '已复制（需辅助功能权限才能自动粘贴）',
   },
 };
-let lang = 'en';
+
+const API_BASE = location.pathname.startsWith('/plugins/memos/panel') ? '/plugins/memos/panel' : '';
+const apiUrl = (path) => API_BASE + path;
+
+let lang = 'zh-CN';
 const surfaceParams = new URLSearchParams(location.search);
 const isLauncher = surfaceParams.get('surface') === 'launcher';
 if (isLauncher) document.documentElement.dataset.surface = 'launcher';
+
 const parentOrigin = (() => {
   try { return new URL(document.referrer).origin || '*'; } catch { return '*'; }
 })();
 const tellHost = (msg) => { if (window.parent !== window) window.parent.postMessage(msg, parentOrigin); };
+
 const t = (key, vars = {}) => {
   const table = STRINGS[lang] || STRINGS.en;
   return (table[key] || STRINGS.en[key] || key).replace(/\{(\w+)\}/g, (_, k) => (k in vars ? vars[k] : `{${k}}`));
@@ -120,67 +1181,339 @@ const t = (key, vars = {}) => {
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+function safeHttpUrl(raw) {
+  try {
+    const u = new URL(String(raw || ''));
+    return (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function hostFromUrl(raw) {
+  try {
+    return new URL(String(raw || '')).host || raw;
+  } catch {
+    return raw || '';
+  }
+}
+
+function formatBodyHtml(text) {
+  const raw = String(text ?? '');
+  const urlRe = /https?:\/\/[^\s<>"'`]+/g;
+  let out = '';
+  let last = 0;
+  let match;
+  while ((match = urlRe.exec(raw)) !== null) {
+    out += esc(raw.slice(last, match.index));
+    let href = match[0];
+    let trailing = '';
+    while (/[),.;!?]$/.test(href)) {
+      trailing = href.slice(-1) + trailing;
+      href = href.slice(0, -1);
+    }
+    const safe = safeHttpUrl(href);
+    if (safe) {
+      out += `<a href="${esc(safe)}" target="_blank" rel="noopener noreferrer">${esc(href)}</a>${esc(trailing)}`;
+    } else {
+      out += esc(match[0]);
+    }
+    last = match.index + match[0].length;
+  }
+  out += esc(raw.slice(last));
+  return out;
+}
+
 let day = 'today';
 let busy = false;
+let cfgBusy = false;
+let activeView = 'notes'; // 'notes' | 'settings'
+let currentConfig = { configured: false, instance: '', config_path: '', token_set: false };
+let loadedItems = [];
+let loadedTotalCount = 0;
+let searchQuery = '';
+let activeTag = '';
+let tokenVisible = false;
+
+const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+
+function updateCharCount() {
+  const len = $('content').value.trim().length;
+  $('charCount').textContent = len > 0 ? t('chars', { n: len }) : '';
+}
+
+function updateHeaderConfigUI() {
+  const configured = Boolean(currentConfig && currentConfig.configured);
+  const pill = $('connPill');
+  pill.classList.toggle('is-ok', configured);
+  pill.classList.toggle('is-warn', !configured);
+  $('connPillText').textContent = configured ? hostFromUrl(currentConfig.instance) || t('connected') : t('notConfiguredBadge');
+  pill.title = configured ? `${currentConfig.instance} · ${t('settings')}` : t('settings');
+
+  const safeLink = configured ? safeHttpUrl(currentConfig.instance) : '';
+  const extLink = $('openInstanceLink');
+  if (safeLink) {
+    extLink.href = safeLink;
+    extLink.hidden = false;
+    extLink.title = `${t('openInstance')} (${hostFromUrl(safeLink)})`;
+  } else {
+    extLink.hidden = true;
+  }
+
+  $('sumStatusVal').textContent = configured ? t('statusConfigured') : t('statusUnconfigured');
+  $('sumTokenVal').textContent = currentConfig.token_set ? t('tokenSaved') : t('tokenUnset');
+  $('sumPathVal').textContent = currentConfig.config_path || '—';
+  $('sumPathVal').title = currentConfig.config_path || '';
+
+  $('cfgTokenBadge').hidden = !currentConfig.token_set;
+  $('cfgTokenBadge').textContent = t('tokenSaved');
+  $('cfgToken').placeholder = currentConfig.token_set ? t('cfgTokenPlaceholderKeep') : t('cfgTokenPlaceholderNew');
+
+  $('backToNotesBtn').hidden = !configured;
+  $('cancelCfgBtn').hidden = !configured;
+  $('post').disabled = busy || !configured;
+}
 
 function paint() {
+  $('brandTitle').textContent = t('brandTitle');
+  $('brandSub').textContent = t('brandSub');
+  $('refreshBtn').title = t('refresh');
+  $('refreshBtn').setAttribute('aria-label', t('refresh'));
+  $('settingsBtnLabel').textContent = t('settings');
+  $('settingsBtn').classList.toggle('btn-active', activeView === 'settings');
+  $('launcherSettingsBtn').classList.toggle('btn-active', activeView === 'settings');
+  $('launcherSettingsBtn').title = t('settings');
+  $('refreshBtn').hidden = activeView === 'settings';
+
   $('content').placeholder = t('placeholder');
-  $('post').textContent = t('post');
-  if (isLauncher) { $('quickHint').hidden = false; $('quickHint').textContent = t('quickHint'); }
-  document.querySelectorAll('#days button').forEach((b) => {
+  $('shortcutKbd').textContent = isMac ? '⌘↵' : 'Ctrl↵';
+  $('shortcutHint').textContent = t('shortcutHint');
+  $('post').textContent = busy ? t('posting') : t('post');
+  $('quickHint').textContent = t('quickHint');
+  $('datePicker').title = t('dateTitle');
+  $('searchInput').placeholder = t('searchPlaceholder');
+
+  $('settingsTitle').textContent = t('settingsTitle');
+  $('settingsDesc').textContent = t('settingsDesc');
+  $('backToNotesBtn').textContent = t('backToNotes');
+  $('sumStatusLabel').textContent = t('sumStatusLabel');
+  $('sumTokenLabel').textContent = t('sumTokenLabel');
+  $('sumPathLabel').textContent = t('sumPathLabel');
+  $('cfgInstanceLabel').textContent = t('cfgInstanceLabel');
+  $('cfgInstance').placeholder = t('cfgInstancePlaceholder');
+  $('cfgInstanceHint').textContent = t('cfgInstanceHint');
+  $('cfgTokenLabel').textContent = t('cfgTokenLabel');
+  $('cfgTokenHint').textContent = t('cfgTokenHint');
+  $('toggleTokenVis').title = tokenVisible ? t('hideToken') : t('showToken');
+  $('saveCfgBtn').textContent = cfgBusy ? t('savingCfg') : t('saveCfg');
+  $('testCfgBtn').textContent = t('testCfg');
+  $('cancelCfgBtn').textContent = t('cancel');
+
+  document.querySelectorAll('#days button, #launcherDays button').forEach((b) => {
     b.textContent = t(b.dataset.day);
     b.setAttribute('aria-pressed', String(b.dataset.day === day));
   });
+  $('datePicker').value = /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '';
+
+  updateCharCount();
+  updateHeaderConfigUI();
 }
 
-function stateBox(kind, title, hint) {
-  return `<div class="state ${kind}"><strong>${esc(title)}</strong>${hint ? `<span class="muted">${esc(hint)}</span>` : ''}</div>`;
+function showView(view) {
+  activeView = view;
+  const isSettings = view === 'settings';
+  $('notesView').hidden = isSettings;
+  $('settingsView').hidden = !isSettings;
+  if (isSettings) {
+    $('cfgInstance').value = currentConfig.instance || '';
+    $('cfgToken').value = '';
+    setTokenVisibility(false);
+    setSettingsFeedback('', '', '');
+    setTimeout(() => {
+      if (!$('cfgInstance').value) $('cfgInstance').focus();
+      else $('cfgToken').focus();
+    }, 30);
+  }
+  paint();
 }
 
-/** Loading placeholder. Its markup is fixed, so it must not go through stateBox (which escapes its title). */
+function setTokenVisibility(visible) {
+  tokenVisible = Boolean(visible);
+  $('cfgToken').type = tokenVisible ? 'text' : 'password';
+  $('toggleTokenVis').title = tokenVisible ? t('hideToken') : t('showToken');
+  $('eyeIcon').innerHTML = tokenVisible
+    ? '<path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a18.8 18.8 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c6.5 0 10 7 10 7a18.7 18.7 0 0 1-2.16 3.19"/><path d="M1 1l22 22"/>'
+    : '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>';
+}
+
+function setSettingsFeedback(kind, message, hint) {
+  const el = $('settingsFeedback');
+  if (!message) {
+    el.hidden = true;
+    el.className = 'settings-feedback';
+    el.innerHTML = '';
+    return;
+  }
+  el.hidden = false;
+  el.className = `settings-feedback ${kind}`;
+  el.innerHTML = `<div>${esc(message)}</div>${hint ? `<div class="settings-feedback-hint">${esc(hint)}</div>` : ''}`;
+}
+
+function stateBox(kind, title, hint, actionsHtml = '') {
+  return `<div class="state ${kind}"><strong>${esc(title)}</strong>${hint ? `<span class="muted">${esc(hint)}</span>` : ''}${actionsHtml ? `<div class="state-actions">${actionsHtml}</div>` : ''}</div>`;
+}
+
 function loadingBox() {
   return '<div class="state"><span class="spinner"></span></div>';
 }
 
 async function loadConfig() {
-  const res = await fetch('/api/memos/config');
-  const body = await res.json().catch(() => ({}));
-  return body.config || {};
+  try {
+    const res = await fetch(apiUrl('/api/memos/config'));
+    const body = await res.json().catch(() => ({}));
+    if (body && body.config) {
+      currentConfig = body.config;
+    }
+  } catch {
+    /* keep previous */
+  }
+  updateHeaderConfigUI();
+  return currentConfig;
 }
 
 async function loadList() {
+  if (!currentConfig.configured) {
+    renderUnconfigured();
+    return;
+  }
   $('out').innerHTML = loadingBox();
   try {
-    const res = await fetch(`/api/memos?day=${encodeURIComponent(day)}&limit=200`);
+    const res = await fetch(apiUrl(`/api/memos?day=${encodeURIComponent(day)}&limit=200`));
     const body = await res.json().catch(() => ({}));
     if (!res.ok || body.ok === false) {
       $('count').textContent = '';
-      $('out').innerHTML = stateBox('error', body.error || t('failed'), body.hint || '');
+      $('launcherCount').textContent = '';
+      const actions = `<button type="button" class="btn btn-sm" data-act="reload">${esc(t('reload'))}</button>
+        <button type="button" class="btn btn-sm btn-primary" data-act="settings">${esc(t('checkSettings'))}</button>`;
+      $('out').innerHTML = stateBox('error', body.error || t('failed'), body.hint || '', actions);
+      bindStateActions();
       return;
     }
-    render(body.items || [], body.count ?? (body.items || []).length);
+    loadedItems = body.items || [];
+    loadedTotalCount = body.count ?? loadedItems.length;
+    renderFiltered();
   } catch (e) {
-    $('out').innerHTML = stateBox('error', t('failed'), String(e));
+    const actions = `<button type="button" class="btn btn-sm" data-act="reload">${esc(t('reload'))}</button>
+      <button type="button" class="btn btn-sm" data-act="settings">${esc(t('checkSettings'))}</button>`;
+    $('out').innerHTML = stateBox('error', t('failed'), String(e), actions);
+    bindStateActions();
   }
 }
 
-function render(items, count) {
-  $('count').textContent = count === 1 ? t('countOne') : t('count', { n: count });
-  if (!items.length) {
-    $('out').innerHTML = `<p class="muted" style="margin-top:14px">${esc(t('empty'))}</p>`;
+function renderUnconfigured() {
+  $('count').textContent = '';
+  $('launcherCount').textContent = '';
+  const actions = `<button type="button" class="btn btn-sm btn-primary" data-act="settings">${esc(t('openSettingsCta'))}</button>`;
+  $('out').innerHTML = stateBox('error', t('notConfigured'), t('notConfiguredHint'), actions);
+  bindStateActions();
+}
+
+function bindStateActions() {
+  const reloadBtn = $('out').querySelector('[data-act="reload"]');
+  if (reloadBtn) reloadBtn.addEventListener('click', () => loadList());
+  const settingsBtn = $('out').querySelector('[data-act="settings"]');
+  if (settingsBtn) settingsBtn.addEventListener('click', () => showView('settings'));
+}
+
+function renderFiltered() {
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = loadedItems.filter((item) => {
+    if (activeTag) {
+      const tags = Array.isArray(item.tags) ? item.tags.map(String) : [];
+      if (!tags.includes(activeTag)) return false;
+    }
+    if (!q) return true;
+    const text = String(item.content || item.preview || '').toLowerCase();
+    const tags = Array.isArray(item.tags) ? item.tags.join(' ').toLowerCase() : '';
+    const time = String(item.time || '').toLowerCase();
+    return text.includes(q) || tags.includes(q) || time.includes(q);
+  });
+
+  if (activeTag) {
+    $('tagFilterRow').hidden = false;
+    $('tagFilterLabel').textContent = t('tagFilterLabel');
+    $('tagFilterChip').textContent = `#${activeTag} ×`;
+  } else {
+    $('tagFilterRow').hidden = true;
+  }
+
+  const isFiltering = Boolean(q || activeTag);
+  const countLabel = isFiltering
+    ? t('countFiltered', { shown: filtered.length, total: loadedTotalCount })
+    : (loadedTotalCount === 1 ? t('countOne') : t('count', { n: loadedTotalCount }));
+  $('count').textContent = countLabel;
+  $('launcherCount').textContent = countLabel;
+
+  if (!filtered.length) {
+    $('out').innerHTML = `<div class="empty-box">${esc(isFiltering ? t('emptyFiltered') : t('empty'))}</div>`;
     return;
   }
-  const rows = items.map((m, i) => {
-    const tags = (m.tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join('');
-    return `<li data-idx="${i}"><div class="time">${esc(m.time || '')}</div>
-      <div class="body">${esc(m.content || m.preview || '')}</div>
-      ${tags ? `<div class="tags">${tags}</div>` : ''}</li>`;
+
+  const rows = filtered.map((m, i) => {
+    const tags = Array.isArray(m.tags) ? m.tags : [];
+    const tagsHtml = tags.map((tag) => {
+      const tagStr = String(tag);
+      const cls = tagStr === activeTag ? 'tag is-active' : 'tag';
+      return `<button type="button" class="${cls}" data-tag="${esc(tagStr)}">#${esc(tagStr)}</button>`;
+    }).join('');
+    const vis = m.visibility ? `<span class="vis-badge">${esc(m.visibility)}</span>` : '';
+    return `<li class="memo-card" data-idx="${i}">
+      <div class="memo-head">
+        <div class="memo-head-left">
+          <span class="time">${esc(m.time || '')}</span>
+          ${vis}
+        </div>
+        <button type="button" class="copy-btn" data-copy-idx="${i}">${esc(t('copy'))}</button>
+      </div>
+      <div class="body">${formatBodyHtml(m.content || m.preview || '')}</div>
+      ${tagsHtml ? `<div class="tags">${tagsHtml}</div>` : ''}
+    </li>`;
   }).join('');
   $('out').innerHTML = `<ul class="list">${rows}</ul>`;
+
+  $('out').querySelectorAll('button[data-copy-idx]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const item = filtered[Number(btn.dataset.copyIdx)];
+      const text = item && (item.content || item.preview);
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = t('copied');
+        btn.classList.add('is-copied');
+        setTimeout(() => {
+          btn.textContent = t('copy');
+          btn.classList.remove('is-copied');
+        }, 1400);
+      } catch {
+        tellHost({ type: 'ihub:copy', text });
+      }
+    });
+  });
+
+  $('out').querySelectorAll('button[data-tag]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const tag = btn.dataset.tag || '';
+      activeTag = activeTag === tag ? '' : tag;
+      renderFiltered();
+    });
+  });
+
   if (isLauncher) {
     $('out').querySelectorAll('li[data-idx]').forEach((li) => {
       li.addEventListener('click', () => {
-        const item = items[Number(li.dataset.idx)];
+        const item = filtered[Number(li.dataset.idx)];
         const text = item && (item.content || item.preview);
         if (text) tellHost({ type: 'ihub:paste', text, auto_paste: true });
       });
@@ -190,123 +1523,272 @@ function render(items, count) {
 
 async function post() {
   const content = $('content').value.trim();
-  if (busy || !content) return;
+  if (busy || !content || !currentConfig.configured) return;
   busy = true;
   $('post').disabled = true;
-  $('status').textContent = t('posting');
+  $('post').textContent = t('posting');
+  $('status').className = 'composer-status';
+  $('status').textContent = '';
   try {
-    const res = await fetch('/api/memos', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const res = await fetch(apiUrl('/api/memos'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok || body.ok === false) {
-      $('status').textContent = '';
-      $('out').innerHTML = stateBox('error', body.error || t('failed'), body.hint || '');
+      $('status').className = 'composer-status is-err';
+      $('status').textContent = body.error || t('failed');
       return;
     }
     $('content').value = '';
-    $('status').textContent = '';
+    updateCharCount();
     if (isLauncher) {
       tellHost({ type: 'ihub:close' });
       return;
     }
+    $('status').textContent = t('posted');
+    setTimeout(() => { if ($('status').textContent === t('posted')) $('status').textContent = ''; }, 1800);
     day = 'today';
+    activeTag = '';
     paint();
     await loadList();
   } catch (e) {
-    $('status').textContent = '';
-    $('out').innerHTML = stateBox('error', t('failed'), String(e));
+    $('status').className = 'composer-status is-err';
+    $('status').textContent = String(e);
   } finally {
     busy = false;
-    $('post').disabled = false;
+    paint();
   }
 }
 
-for (const name of ['today', 'yesterday', 'all']) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.dataset.day = name;
-  button.addEventListener('click', () => { day = name; paint(); loadList(); });
-  $('days').appendChild(button);
+async function saveSettings(e) {
+  if (e) e.preventDefault();
+  if (cfgBusy) return;
+  const instance = $('cfgInstance').value.trim();
+  const token = $('cfgToken').value.trim();
+  cfgBusy = true;
+  $('saveCfgBtn').disabled = true;
+  $('testCfgBtn').disabled = true;
+  $('saveCfgBtn').textContent = t('savingCfg');
+  setSettingsFeedback('', '', '');
+  try {
+    const res = await fetch(apiUrl('/api/memos/config'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instance, token }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body.ok === false) {
+      setSettingsFeedback('error', body.error || t('failed'), body.hint || '');
+      return;
+    }
+    await loadConfig();
+    $('cfgToken').value = '';
+    setTokenVisibility(false);
+    setSettingsFeedback('ok', t('savedCfg'), '');
+    setTimeout(async () => {
+      if (activeView === 'settings') {
+        showView('notes');
+        await loadList();
+      }
+    }, 550);
+  } catch (err) {
+    setSettingsFeedback('error', t('failed'), String(err));
+  } finally {
+    cfgBusy = false;
+    $('saveCfgBtn').disabled = false;
+    $('testCfgBtn').disabled = false;
+    paint();
+  }
 }
-$('post').addEventListener('click', post);
-$('content').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); post(); }
+
+async function testSettings() {
+  if (cfgBusy) return;
+  const instance = $('cfgInstance').value.trim();
+  const token = $('cfgToken').value.trim();
+  cfgBusy = true;
+  $('saveCfgBtn').disabled = true;
+  $('testCfgBtn').disabled = true;
+  $('testCfgBtn').textContent = t('testingCfg');
+  setSettingsFeedback('', '', '');
+  try {
+    const res = await fetch(apiUrl('/api/memos/config/test'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instance, token }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body.ok === false) {
+      setSettingsFeedback('error', body.error || t('failed'), body.hint || '');
+      return;
+    }
+    setSettingsFeedback('ok', t('testOk', { instance: body.instance || instance, ms: body.latency_ms ?? 0 }), '');
+  } catch (err) {
+    setSettingsFeedback('error', t('failed'), String(err));
+  } finally {
+    cfgBusy = false;
+    $('saveCfgBtn').disabled = false;
+    $('testCfgBtn').disabled = false;
+    paint();
+  }
+}
+
+function buildDayButtons(container) {
+  for (const name of ['today', 'yesterday', 'all']) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.day = name;
+    button.addEventListener('click', () => {
+      day = name;
+      paint();
+      loadList();
+    });
+    container.appendChild(button);
+  }
+}
+
+buildDayButtons($('days'));
+buildDayButtons($('launcherDays'));
+
+$('datePicker').addEventListener('change', (e) => {
+  const val = e.target.value;
+  if (val) {
+    day = val;
+    paint();
+    loadList();
+  }
 });
 
-/**
- * Adopt a language without a reload. The workbench keeps this frame mounted when the user switches
- * language, so it announces the change through `localStorage['ihub.lang']` (same origin → a `storage`
- * event lands here). The list is re-fetched because its count label and empty state are ours.
- */
+$('searchInput').addEventListener('input', (e) => {
+  searchQuery = e.target.value;
+  $('searchClear').hidden = !searchQuery;
+  renderFiltered();
+});
+$('searchClear').addEventListener('click', () => {
+  searchQuery = '';
+  $('searchInput').value = '';
+  $('searchClear').hidden = true;
+  renderFiltered();
+  $('searchInput').focus();
+});
+$('tagFilterChip').addEventListener('click', () => {
+  activeTag = '';
+  renderFiltered();
+});
+
+$('post').addEventListener('click', post);
+$('content').addEventListener('input', updateCharCount);
+$('content').addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    post();
+  }
+});
+
+$('refreshBtn').addEventListener('click', () => loadList());
+$('connPill').addEventListener('click', () => showView(activeView === 'settings' && currentConfig.configured ? 'notes' : 'settings'));
+$('settingsBtn').addEventListener('click', () => showView(activeView === 'settings' && currentConfig.configured ? 'notes' : 'settings'));
+$('launcherSettingsBtn').addEventListener('click', () => showView(activeView === 'settings' && currentConfig.configured ? 'notes' : 'settings'));
+$('backToNotesBtn').addEventListener('click', () => showView('notes'));
+$('cancelCfgBtn').addEventListener('click', () => showView('notes'));
+$('toggleTokenVis').addEventListener('click', () => setTokenVisibility(!tokenVisible));
+$('settingsForm').addEventListener('submit', saveSettings);
+$('testCfgBtn').addEventListener('click', testSettings);
+
 function applyLang(code) {
   if (code !== 'en' && code !== 'zh-CN') return;
   lang = code;
   document.documentElement.lang = lang;
   paint();
-  loadList();
+  if (activeView === 'notes' && currentConfig.configured) {
+    renderFiltered();
+  }
 }
 window.addEventListener('storage', (e) => {
   if (e.key === 'ihub.lang') applyLang(e.newValue);
 });
 
-/* Host theme: the workbench posts { type: 'ihub:theme', theme } on load and on every switch. */
 function applyTheme(theme) {
   if (theme !== 'light' && theme !== 'dark') return;
   document.documentElement.dataset.theme = theme;
 }
+
 window.addEventListener('message', (e) => {
   if (e.source !== window.parent) return;
   const m = e.data;
   if (!m || typeof m !== 'object') return;
-  if (m.type === 'ihub:theme') applyTheme(m.theme);
-  if (m.type === 'ihub:focus-input') { $('content').focus(); }
+  if (m.type === 'ihub:theme' || m.type === 'ihb:theme') applyTheme(m.theme);
+  if (m.type === 'ihub:focus-input') {
+    if (activeView === 'notes') $('content').focus();
+  }
   if (m.type === 'ihub:init') {
     applyTheme(m.theme);
     if (m.lang && m.lang !== lang) applyLang(m.lang);
   }
   if (m.type === 'ihub:query-change' && isLauncher && !busy) {
     $('content').value = typeof m.query === 'string' ? m.query : '';
+    updateCharCount();
   }
   if (m.type === 'ihub:command-submit' && isLauncher && !busy) {
     post();
   }
   if (m.type === 'ihub:paste-result' && m.code === 'copied_need_ax') {
-    $('status').textContent = lang === 'zh-CN' ? '已复制（需辅助功能权限才能自动粘贴）' : 'Copied (grant Accessibility permission to paste)';
+    $('status').className = 'composer-status';
+    $('status').textContent = t('copiedNeedAx');
   }
 });
+
 if (isLauncher) {
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); tellHost({ type: 'ihub:back' }); }
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (activeView === 'settings' && currentConfig.configured) {
+        showView('notes');
+      } else {
+        tellHost({ type: 'ihub:back' });
+      }
+    }
   }, true);
   window.addEventListener('load', () => {
     tellHost({ type: 'ihub:ready' });
-    setTimeout(() => $('content').focus(), 50);
+    setTimeout(() => {
+      if (activeView === 'notes') $('content').focus();
+    }, 50);
+  });
+} else {
+  window.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape' && activeView === 'settings' && currentConfig.configured) {
+      showView('notes');
+    }
   });
 }
 
 (async () => {
   try {
-    // /api/settings answers { ok, path, settings: {…} } — the language lives one level down.
-    const res = await fetch('/api/settings');
+    const res = await fetch(apiUrl('/api/settings'));
     const payload = await res.json();
     const settings = payload.settings || payload;
     lang = String(settings.ui_language || '').toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
-  } catch { lang = navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'; }
+  } catch {
+    lang = navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+  }
   document.documentElement.lang = lang;
   paint();
 
   const config = await loadConfig();
-  if (config.configured === false) {
-    $('count').textContent = '';
-    $('out').innerHTML = stateBox('error', t('notConfigured'), t('notConfiguredHint'));
-    $('post').disabled = true;
-    return;
-  }
   const params = new URLSearchParams(location.search);
   if (params.get('day')) day = params.get('day');
-  paint();
+
+  if (!config.configured || params.get('view') === 'settings') {
+    showView('settings');
+    return;
+  }
+  showView('notes');
   await loadList();
 })();
 </script>

@@ -65,6 +65,32 @@ func newMux() *http.ServeMux {
 		})
 	})
 
+	mux.HandleFunc("POST /api/memos/config/test", func(w http.ResponseWriter, r *http.Request) {
+		locale := kit.Locale(r)
+		body, ok := decodeOptionalBodyObject(r, "instance", "token")
+		if !ok {
+			writeValidationError(w)
+			return
+		}
+		rawInstance, _ := body["instance"].(string)
+		rawToken, _ := body["token"].(string)
+		instance, token, err := resolveTestCredentials(rawInstance, rawToken, locale)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		latencyMS, te := testConnection(instance, token, locale)
+		if te != nil {
+			writeError(w, te)
+			return
+		}
+		kit.WriteJSON(w, http.StatusOK, map[string]any{
+			"ok":         true,
+			"instance":   instance,
+			"latency_ms": latencyMS,
+		})
+	})
+
 	mux.HandleFunc("GET /api/memos", func(w http.ResponseWriter, r *http.Request) {
 		locale := kit.Locale(r)
 		q := r.URL.Query()
@@ -176,6 +202,80 @@ func decodeBodyObject(r *http.Request, requiredKeys ...string) (map[string]any, 
 		}
 	}
 	return m, true
+}
+
+// decodeOptionalBodyObject decodes a JSON object (or empty body) where any present optionalKeys must be strings.
+func decodeOptionalBodyObject(r *http.Request, optionalKeys ...string) (map[string]any, bool) {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	if err != nil {
+		return nil, false
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return map[string]any{}, true
+	}
+	var m map[string]any
+	if err := json.Unmarshal(trimmed, &m); err != nil || m == nil {
+		return nil, false
+	}
+	for _, k := range optionalKeys {
+		if v, exists := m[k]; exists && v != nil {
+			if _, isStr := v.(string); !isStr {
+				return nil, false
+			}
+		}
+	}
+	return m, true
+}
+
+func testConnection(instance, token, locale string) (int64, *toolError) {
+	started := time.Now()
+	req, err := http.NewRequest(http.MethodGet, instance+"/api/memos?pageSize=1", nil)
+	if err != nil {
+		return 0, &toolError{
+			message: tr(locale, "err.request_failed", map[string]any{"reason": err.Error()}),
+			hint:    tr(locale, "err.hint.check_instance", nil),
+		}
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, &toolError{
+			message: tr(locale, "err.request_failed", map[string]any{"reason": err.Error()}),
+			hint:    tr(locale, "err.hint.check_instance", nil),
+		}
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode >= 400 {
+		hint := tr(locale, "err.hint.network_or_token", nil)
+		if len(rawResp) > 0 {
+			runes := []rune(strings.TrimSpace(string(rawResp)))
+			if len(runes) > 200 {
+				runes = runes[:200]
+			}
+			if len(runes) > 0 {
+				hint = string(runes)
+			}
+		}
+		return 0, &toolError{
+			message: tr(locale, "err.test_failed", map[string]any{"status": resp.StatusCode}),
+			hint:    hint,
+		}
+	}
+
+	var parsed any
+	if err := json.Unmarshal(rawResp, &parsed); err != nil {
+		return 0, &toolError{
+			message: tr(locale, "err.invalid_json", nil),
+			hint:    tr(locale, "err.hint.check_instance", nil),
+		}
+	}
+	return time.Since(started).Milliseconds(), nil
 }
 
 func pyTruthy(v any) bool {
