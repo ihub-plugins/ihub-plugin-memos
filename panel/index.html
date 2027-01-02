@@ -66,6 +66,7 @@
   html[data-surface="launcher"] ul.list li:hover { background: var(--chip); }
   .quick-hint { margin-top: 4px; font-size: 12px; }
 </style>
+<script>/* Panel-only width cap; skip launcher quick-panel surface. */(function(){if(new URLSearchParams(location.search).get("surface")==="launcher")return;var s=document.createElement("style");s.id="ihb-page-width";s.textContent="body > .row, body > .quick-hint, body > #content, body > .actions, body > #out { max-width: 860px; margin-left: auto; margin-right: auto; box-sizing: border-box; } body > #content { display: block; }";document.head.appendChild(s);})();</script>
 </head>
 <body>
   <div class="row">
